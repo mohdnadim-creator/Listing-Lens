@@ -120,7 +120,7 @@ async function sha256hex(s){if(HAS)return hex(new Uint8Array(await crypto.subtle
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 let INDEX=EMB.index;
 try{const c=JSON.parse(ls(IXK)||"null");if(c&&c.updated>INDEX.updated)INDEX=c}catch(e){}
-const blobOf=d=>EMB.r[d]||ls(RK+d);
+const MEM={};const blobOf=d=>EMB.r[d]||MEM[d]||ls(RK+d);
 let lastCheck="";
 async function refresh(){
   if(!ONLINE)return false;
@@ -129,7 +129,7 @@ async function refresh(){
     const r=await fetch(ONLINE+"index.json?t="+Date.now(),{cache:"no-store",signal:ctl.signal});clearTimeout(t);
     if(!r.ok)return false;
     const ix=await r.json();lastCheck=new Date();
-    for(const x of ix.dates){if(!blobOf(x.d)){const g=await fetch(ONLINE+"r/"+x.d+".txt?t="+Date.now(),{cache:"no-store"});if(g.ok)ls(RK+x.d,(await g.text()).trim())}}
+    for(const x of ix.dates){if(!blobOf(x.d)){const g=await fetch(ONLINE+"r/"+x.d+".txt?t="+Date.now(),{cache:"no-store"});if(g.ok){MEM[x.d]=(await g.text()).trim();ls(RK+x.d,MEM[x.d])}}}
     const changed=ix.updated!==INDEX.updated;INDEX=ix;ls(IXK,JSON.stringify(ix));return changed;
   }catch(e){return false}
 }
