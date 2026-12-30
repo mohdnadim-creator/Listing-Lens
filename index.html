@@ -36,7 +36,8 @@ body.viewer{overflow:hidden}
 <h1>Listing <span>Lens</span></h1>
 <p class="date">Daily IPO reports for Indian mainboard issues</p>
 <p class="sample">Sample report: not for sale until SEBI Research Analyst registration</p>
-<p>Type <b>your</b> Listing Lens password for this month.</p>
+<p>Type <b>your</b> registered mobile number and your Listing Lens password for this month.</p>
+<input id="mob" type="tel" inputmode="numeric" autocomplete="off" placeholder="Registered mobile number" maxlength="16" aria-label="Your registered mobile number" style="margin-bottom:12px;letter-spacing:.04em;font-size:24px">
 <input id="pw" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="12" aria-label="Your password">
 <button id="go">Open reports</button>
 <label><input type="checkbox" id="keep" checked style="width:auto"> Remember on this device</label>
@@ -134,12 +135,16 @@ async function refresh(){
   }catch(e){return false}
 }
 let MK=null,MKM="",CUR="";
-async function unlock(p){
+let NEEDMOB=false;
+async function mobHash(m){const d=(m||"").replace(/[^0-9]/g,"").slice(-10);return d.length===10?(await sha256hex("ll-mobile|"+d)).slice(0,32):""}
+async function unlock(sec){
+  const [p,mh=""]=sec.split("|");NEEDMOB=false;
   const id=(await sha256hex("ll-id|"+p)).slice(0,24);
   let e=INDEX.keys[id];
   if(!e){await refresh();e=INDEX.keys[id]}
   if(!e)return false;
-  try{MK=JSON.parse(txt(await dec(e.w,p,100000)));MKM=e.m;CUR=p;return true}catch(err){return false}
+  if(e.mb&&!mh){NEEDMOB=true;return false}
+  try{MK=JSON.parse(txt(await dec(e.w,p+(e.mb?mh:""),100000)));MKM=e.m;CUR=sec;return true}catch(err){if(e.mb)NEEDMOB=true;return false}
 }
 const msg=document.getElementById("msg"),inp=document.getElementById("pw"),btn=document.getElementById("go");
 async function open1(){
@@ -147,12 +152,14 @@ async function open1(){
   if(p.length!==8){msg.textContent="The password has 8 letters and numbers, like ABCD-EFGH.";return}
   btn.disabled=true;msg.textContent="Checking your password...";
   await new Promise(r=>setTimeout(r,30));
-  if(!(await unlock(p))){btn.disabled=false;msg.textContent="That password is not right, or it has expired. If you received a new password today, connect to the internet once and try again.";return}
-  if(document.getElementById("keep").checked)ls(PWK,p);
+  const sec=p+"|"+(await mobHash(document.getElementById("mob").value));
+  if(!(await unlock(sec))){btn.disabled=false;msg.textContent=NEEDMOB?"Please check your registered mobile number: it must be the 10-digit number you gave Listing Lens.":"That password is not right, or it has expired. If you received a new password today, connect to the internet once and try again.";return}
+  if(document.getElementById("keep").checked)ls(PWK,sec);
   viewer();
 }
 btn.addEventListener("click",open1);
 inp.addEventListener("keydown",e=>{if(e.key==="Enter")open1()});
+document.getElementById("mob").addEventListener("keydown",e=>{if(e.key==="Enter")inp.focus()});
 const MN=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const monthName=m=>MN[+m.slice(5)-1]+" "+m.slice(0,4);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
@@ -195,14 +202,14 @@ function viewer(){
   const setNet=()=>{net.textContent=!ONLINE?"Offline file":lastCheck?"Updated "+lastCheck.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"Offline: showing saved reports"};
   const a=avail();setNet();
   async function check(){const pre=avail(),wasLatest=!cur||cur===pre[pre.length-1];const ch=await refresh();setNet();
-    if(ch){if(!INDEX.keys[(await sha256hex("ll-id|"+CUR)).slice(0,24)]){try{localStorage.removeItem(PWK)}catch(e){}ls("listing-lens-ended","1");location.reload();return}await unlock(CUR);const b=avail();if(wasLatest&&b[b.length-1]!==cur){note.textContent=`New report added: ${nice(b[b.length-1])}.`;await show(b[b.length-1])}fit()}}
+    if(ch){if(!INDEX.keys[(await sha256hex("ll-id|"+CUR.split("|")[0])).slice(0,24)]){try{localStorage.removeItem(PWK)}catch(e){}ls("listing-lens-ended","1");location.reload();return}await unlock(CUR);const b=avail();if(wasLatest&&b[b.length-1]!==cur){note.textContent=`New report added: ${nice(b[b.length-1])}.`;await show(b[b.length-1])}fit()}}
   pick(a[a.length-1],true).then(check);setInterval(check,15*60*1000);
 }
 (async()=>{
   const p=ls(PWK);
   if(p){await refresh();if(await unlock(p)){viewer();return}try{localStorage.removeItem(PWK)}catch(e){}}
   if(ls("listing-lens-ended")){msg.textContent="Your password has ended. Please contact Listing Lens for a new one.";try{localStorage.removeItem("listing-lens-ended")}catch(e){}}
-  inp.focus();
+  document.getElementById("mob").focus();
 })();
 }
 </script></body></html>
