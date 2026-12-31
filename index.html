@@ -135,16 +135,18 @@ async function refresh(){
   }catch(e){return false}
 }
 let MK=null,MKM="",CUR="";
-let NEEDMOB=false;
+let NEEDMOB=false,ENDED=false,EXP="";
+const passOver=e=>!!(e&&e.x&&Date.now()>Date.parse(e.x+"T23:59:59.999+05:30"));
 async function mobHash(m){const d=(m||"").replace(/[^0-9]/g,"").slice(-10);return d.length===10?(await sha256hex("ll-mobile|"+d)).slice(0,32):""}
 async function unlock(sec){
-  const [p,mh=""]=sec.split("|");NEEDMOB=false;
+  const [p,mh=""]=sec.split("|");NEEDMOB=false;ENDED=false;
   const id=(await sha256hex("ll-id|"+p)).slice(0,24);
   let e=INDEX.keys[id];
   if(!e){await refresh();e=INDEX.keys[id]}
   if(!e)return false;
+  if(passOver(e)){ENDED=true;return false}
   if(e.mb&&!mh){NEEDMOB=true;return false}
-  try{MK=JSON.parse(txt(await dec(e.w,p+(e.mb?mh:""),100000)));MKM=e.m;CUR=sec;return true}catch(err){if(e.mb)NEEDMOB=true;return false}
+  try{MK=JSON.parse(txt(await dec(e.w,p+(e.mb?mh:""),100000)));MKM=e.m;CUR=sec;EXP=e.x||"";return true}catch(err){if(e.mb)NEEDMOB=true;return false}
 }
 const msg=document.getElementById("msg"),inp=document.getElementById("pw"),btn=document.getElementById("go");
 async function open1(){
@@ -153,7 +155,7 @@ async function open1(){
   btn.disabled=true;msg.textContent="Checking your password...";
   await new Promise(r=>setTimeout(r,30));
   const sec=p+"|"+(await mobHash(document.getElementById("mob").value));
-  if(!(await unlock(sec))){btn.disabled=false;msg.textContent=NEEDMOB?"Please check your registered mobile number: it must be the 10-digit number you gave Listing Lens.":"That password is not right, or it has expired. If you received a new password today, connect to the internet once and try again.";return}
+  if(!(await unlock(sec))){btn.disabled=false;msg.textContent=ENDED?"This access pass has ended. Please contact Listing Lens for a new one.":NEEDMOB?"Please check your registered mobile number: it must be the 10-digit number you gave Listing Lens.":"That password is not right, or it has expired. If you received a new password today, connect to the internet once and try again.";return}
   if(document.getElementById("keep").checked)ls(PWK,sec);
   viewer();
 }
@@ -202,8 +204,10 @@ function viewer(){
   const setNet=()=>{net.textContent=!ONLINE?"Offline file":lastCheck?"Updated "+lastCheck.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"Offline: showing saved reports"};
   const a=avail();setNet();
   async function check(){const pre=avail(),wasLatest=!cur||cur===pre[pre.length-1];const ch=await refresh();setNet();
+    if(passOver(INDEX.keys[(await sha256hex("ll-id|"+CUR.split("|")[0])).slice(0,24)])){try{localStorage.removeItem(PWK)}catch(e){}ls("listing-lens-ended","1");location.reload();return}
     if(ch){if(!INDEX.keys[(await sha256hex("ll-id|"+CUR.split("|")[0])).slice(0,24)]){try{localStorage.removeItem(PWK)}catch(e){}ls("listing-lens-ended","1");location.reload();return}await unlock(CUR);const b=avail();if(wasLatest&&b[b.length-1]!==cur){note.textContent=`New report added: ${nice(b[b.length-1])}.`;await show(b[b.length-1])}fit()}}
   pick(a[a.length-1],true).then(check);setInterval(check,15*60*1000);
+  setInterval(()=>{if(passOver({x:EXP})){try{localStorage.removeItem(PWK)}catch(e){}ls("listing-lens-ended","1");location.reload()}},30000);
 }
 (async()=>{
   const p=ls(PWK);
